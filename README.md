@@ -135,6 +135,16 @@ Click **Import** in the top bar to upload or paste any CraftGraph `.json` file. 
 
 ---
 
+## Deploying to GitHub Pages
+
+CraftGraph ships with a ready-to-run GitHub Actions workflow at `.github/workflows/deploy-pages.yml` and relative asset paths (`base: './'` in `vite.config.ts`) so it works under a repository subpath without extra configuration.
+
+1. Push the `main` branch to your GitHub repository.
+2. Open **Settings → Pages** and set **Source** to **GitHub Actions**. *(On GitHub Free, the repository must be **Public** to enable Pages.)*
+3. Every push to `main` (or manual run from the **Actions** tab) runs tests, builds `dist/`, and publishes to `https://<username>.github.io/<repo>/` (e.g., `https://snikkers00.github.io/CraftGraph/`).
+
+---
+
 ## Project Layout
 
 ```text
