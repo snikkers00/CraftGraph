@@ -1,0 +1,19 @@
+{
+  "name": "craftgraph",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-first Crafting & Tech-Tree Graph Editor for indie game dev with Godot 4 JSON export.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}
