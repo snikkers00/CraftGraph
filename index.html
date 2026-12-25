@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="CraftGraph is a visual Crafting & Tech-Tree Graph Editor for indie game developers with live cycle and orphan validation, multi-rank upgrades, simulated inventory preview, and Godot 4 JSON export."
+    />
+    <title>CraftGraph — Crafting &amp; Tech-Tree Graph Editor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/layout.css" />
+    <link rel="stylesheet" href="/src/styles/canvas.css" />
+    <link rel="stylesheet" href="/src/styles/panels.css" />
+  </head>
+  <body>
+    <header id="app-toolbar" class="toolbar"></header>
+
+    <main id="workspace" class="workspace" data-mode="editor">
+      <section id="canvas-pane" class="canvas-pane" aria-label="Recipe graph canvas">
+        <div id="canvas-root" class="canvas-viewport" tabindex="0" aria-label="Interactive node graph workspace"></div>
+      </section>
+
+      <section id="preview-pane" class="preview-pane scroller" aria-label="Player crafting UI preview"></section>
+
+      <aside id="inspector-pane" class="inspector-pane scroller" aria-label="Inspector and diagnostics"></aside>
+    </main>
+
+    <!-- Native modal dialog for Godot 4 JSON Export -->
+    <dialog id="export-dialog" class="modal-dialog" closedby="any" aria-labelledby="export-dialog-title">
+      <div class="modal-surface" id="export-dialog-body"></div>
+    </dialog>
+
+    <!-- Native modal dialog for JSON Import -->
+    <dialog id="import-dialog" class="modal-dialog" closedby="any" aria-labelledby="import-dialog-title">
+      <div class="modal-surface" id="import-dialog-body"></div>
+    </dialog>
+
+    <!-- Centralized polite screen-reader announcer -->
+    <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

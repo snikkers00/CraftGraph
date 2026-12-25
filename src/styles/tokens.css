@@ -1,0 +1,172 @@
+:root {
+  color-scheme: dark;
+
+  /* Tactile warm obsidian drafting-table surfaces */
+  --bg-canvas: #131210;
+  --bg-canvas-inner: #191714;
+  --bg-surface: #1b1916;
+  --bg-elevated: #24211d;
+  --bg-input: #151310;
+  --bg-hover: #2d2924;
+
+  /* Borders & separators */
+  --border-subtle: #322d27;
+  --border-strong: #4d453b;
+  --border-focus: #d98445;
+
+  /* Typography */
+  --text-primary: #ece6dc;
+  --text-secondary: #c9c0b2;
+  --text-muted: #9e9486;
+
+  /* Domain semantic accents (muted, tactile — zero neon/purple) */
+  --accent-resource: #d4b98c;
+  --accent-resource-soft: rgba(212, 185, 140, 0.14);
+  --accent-item: #6ca6a6;
+  --accent-item-soft: rgba(108, 166, 166, 0.14);
+  --accent-upgrade: #d98445;
+  --accent-upgrade-soft: rgba(217, 132, 69, 0.15);
+
+  /* Diagnostics & status */
+  --color-error: #e05555;
+  --color-error-soft: rgba(224, 85, 85, 0.14);
+  --color-warning: #dda43b;
+  --color-warning-soft: rgba(221, 164, 59, 0.14);
+  --color-valid: #62ad74;
+  --color-valid-soft: rgba(98, 173, 116, 0.14);
+
+  /* Fonts */
+  --font-sans: 'Space Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Radii & shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-card: 0 6px 18px rgba(0, 0, 0, 0.42), 0 1px 0 rgba(255, 245, 230, 0.04) inset;
+  --shadow-popover: 0 14px 34px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 245, 230, 0.06) inset;
+
+  /* Scrollbars */
+  --scrollbar-thumb: #595146;
+  --scrollbar-track: #1b1916;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  block-size: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex='0']):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* Visually hidden utility (stays reachable by screen readers) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Standard custom scrollbar styling with legacy fallback */
+.scroller {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  .scroller {
+    scrollbar-width: auto;
+  }
+  .scroller::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scroller::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+  .scroller::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Popover baseline and polyfill compatibility */
+[popover] {
+  margin: 0;
+  inset: auto;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+}
+
+[popover]:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+/* Native modal dialog containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(8, 7, 6, 0.72);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (forced-colors: active) {
+  .node-card,
+  .craft-card,
+  .modal-dialog,
+  [popover] {
+    border: 1px solid CanvasText;
+  }
+}
