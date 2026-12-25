@@ -604,7 +604,8 @@ export function mountInspector(
     for (const candidate of state.doc.nodes) {
       const opt = document.createElement('option');
       opt.value = candidate.id;
-      opt.textContent = `${candidate.glyph} ${candidate.name} (${candidate.type})`;
+      const suffix = candidate.id === node.id ? ' — self-loop' : '';
+      opt.textContent = `${candidate.glyph} ${candidate.name} (${candidate.type}${suffix})`;
       srcSel.appendChild(opt);
     }
     const wireBtn = document.createElement('button');
@@ -778,7 +779,9 @@ export function mountInspector(
     diagSec.id = 'diagnostics-section';
     const dt = document.createElement('h3');
     dt.className = 'panel-section-title';
-    dt.textContent = `Live Validation (${state.validation.errorCount} Errors · ${state.validation.warningCount} Warnings)`;
+    const errWord = state.validation.errorCount === 1 ? 'Error' : 'Errors';
+    const warnWord = state.validation.warningCount === 1 ? 'Warning' : 'Warnings';
+    dt.textContent = `Live Validation (${state.validation.errorCount} ${errWord} · ${state.validation.warningCount} ${warnWord})`;
     diagSec.appendChild(dt);
 
     if (state.validation.diagnostics.length === 0) {

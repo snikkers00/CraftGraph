@@ -22,18 +22,38 @@ const inspector = mountInspector(inspectorEl, store, {
 const modals = mountModals(store);
 mountPreview(previewEl, store);
 
-let addStagger = 0;
+function findOpenPosition(preferredX: number, preferredY: number, snapOn: boolean): { x: number; y: number } {
+  const nodes = store.getState().doc.nodes;
+  const collides = (x: number, y: number) =>
+    nodes.some((n) => Math.abs(n.position.x - x) < 236 && Math.abs(n.position.y - y) < 120);
+
+  let x = snapOn ? Math.round(preferredX / 20) * 20 : Math.round(preferredX);
+  let y = snapOn ? Math.round(preferredY / 20) * 20 : Math.round(preferredY);
+  if (!collides(x, y)) return { x, y };
+
+  for (let ring = 1; ring <= 8; ring++) {
+    const offsets: Array<[number, number]> = [
+      [0, -ring * 130],
+      [0, ring * 130],
+      [ring * 250, 0],
+      [-ring * 250, 0],
+      [ring * 250, -ring * 130],
+      [ring * 250, ring * 130],
+    ];
+    for (const [ox, oy] of offsets) {
+      const cx = snapOn ? Math.round((x + ox) / 20) * 20 : Math.round(x + ox);
+      const cy = snapOn ? Math.round((y + oy) / 20) * 20 : Math.round(y + oy);
+      if (!collides(cx, cy)) return { x: cx, y: cy };
+    }
+  }
+  return { x: x + 40, y: y + 40 };
+}
+
 function addNodeAtCenter(type: NodeType): void {
   const center = canvas.getViewportCenterWorld();
-  const offset = (addStagger % 5) * 24;
-  addStagger += 1;
   const s = store.getState();
-  const rawX = center.x - 106 + offset;
-  const rawY = center.y - 46 + offset;
-  store.addNode(type, {
-    x: s.snapToGrid ? Math.round(rawX / 20) * 20 : Math.round(rawX),
-    y: s.snapToGrid ? Math.round(rawY / 20) * 20 : Math.round(rawY),
-  });
+  const pos = findOpenPosition(center.x - 112, center.y - 52, s.snapToGrid);
+  store.addNode(type, pos);
 }
 
 mountToolbar(toolbarEl, store, {
@@ -43,18 +63,33 @@ mountToolbar(toolbarEl, store, {
   focusDiagnostics: () => inspector.focusDiagnostics(),
 });
 
-// Keep workspace mode & live announcements in sync
+// Keep workspace mode & live announcements in sync, and refit on preset/mode transitions
 let lastMessage = '';
+let lastPresetId = store.getState().activePresetId;
+let lastViewMode = store.getState().viewMode;
 function syncShell(): void {
   const state = store.getState();
+  const modeChanged = state.viewMode !== lastViewMode;
+  const presetChanged = state.activePresetId !== null && state.activePresetId !== lastPresetId;
+  lastViewMode = state.viewMode;
+  lastPresetId = state.activePresetId;
+
   workspaceEl.dataset.mode = state.viewMode;
   if (state.statusMessage && state.statusMessage !== lastMessage) {
     lastMessage = state.statusMessage;
     announcerEl.textContent = state.statusMessage;
   }
+  if ((presetChanged || (modeChanged && state.viewMode !== 'preview')) && state.doc.nodes.length > 0) {
+    requestAnimationFrame(() => canvas.fitView());
+  }
 }
 syncShell();
 store.subscribe(syncShell);
+requestAnimationFrame(() => {
+  if (store.getState().doc.nodes.length > 0) {
+    canvas.fitView();
+  }
+});
 
 // Global keyboard shortcuts (disabled while typing or inside open modal dialogs)
 window.addEventListener('keydown', (e) => {

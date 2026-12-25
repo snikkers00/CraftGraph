@@ -9,7 +9,7 @@ export interface CanvasHandle {
   getViewportCenterWorld: () => Position;
 }
 
-const NODE_WIDTH = 212;
+const NODE_WIDTH = 224;
 const NODE_DEFAULT_HEIGHT = 104;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
@@ -22,25 +22,34 @@ function makeSvgEl<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagN
   return document.createElementNS('http://www.w3.org/2000/svg', tag);
 }
 
-function cubicPath(x1: number, y1: number, x2: number, y2: number, selfLoop = false): {
+function cubicPath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  selfLoop = false,
+  arcOffset = 0
+): {
   d: string;
   midX: number;
   midY: number;
 } {
   if (selfLoop) {
-    const loopW = 70;
-    const loopH = 84;
+    const loopW = 74;
+    const loopH = 88;
     const d = `M ${x1} ${y1} C ${x1 + loopW} ${y1 - loopH}, ${x2 - loopW} ${y2 - loopH}, ${x2} ${y2}`;
     return { d, midX: (x1 + x2) / 2, midY: y1 - loopH * 0.72 };
   }
   const dx = Math.abs(x2 - x1);
-  const handle = Math.max(58, Math.min(180, dx * 0.48));
+  const handle = Math.max(58, Math.min(200, dx * 0.45));
   const c1x = x1 + handle;
   const c2x = x2 - handle;
-  const d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
+  const c1y = y1 + arcOffset;
+  const c2y = y2 + arcOffset;
+  const d = `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`;
   // Cubic Bézier midpoint at t = 0.5
   const midX = 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2;
-  const midY = 0.125 * y1 + 0.375 * y1 + 0.375 * y2 + 0.125 * y2;
+  const midY = 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2;
   return { d, midX, midY };
 }
 
@@ -283,12 +292,14 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
     const rect = container.getBoundingClientRect();
     const cw = rect.width || 800;
     const ch = rect.height || 600;
-    const pad = 120;
-    const bw = Math.max(100, maxX - minX + pad * 2);
-    const bh = Math.max(100, maxY - minY + pad * 2);
-    const zoom = Math.max(MIN_ZOOM, Math.min(1.15, Math.min(cw / bw, ch / bh)));
+    const padX = 76;
+    const padTop = 78;
+    const padBottom = 148;
+    const bw = Math.max(100, maxX - minX + padX * 2);
+    const bh = Math.max(100, maxY - minY + padTop + padBottom);
+    const zoom = Math.max(MIN_ZOOM, Math.min(1.05, Math.min(cw / bw, ch / bh)));
     const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
+    const cy = (minY + maxY) / 2 + (padBottom - padTop) / (2 * zoom);
 
     store.setViewport({
       x: cw / 2 - cx * zoom,
@@ -768,7 +779,36 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
       );
       const offsetY = hasSibling ? (edge.kind === 'consumes' ? -16 : 16) : 0;
 
-      const { d, midX, midY } = cubicPath(p1.x, p1.y + offsetY, p2.x, p2.y + offsetY, isSelf);
+      // Avoid intermediate node cards when wires skip across columns
+      let arcOffset = 0;
+      if (!isSelf && Math.abs(p2.x - p1.x) > 360) {
+        const minEX = Math.min(p1.x, p2.x);
+        const maxEX = Math.max(p1.x, p2.x);
+        const midLineY = (p1.y + p2.y) / 2 + offsetY;
+        const blocker = state.doc.nodes.find((n) => {
+          if (n.id === src.id || n.id === tgt.id) return false;
+          const h = nodeElements.get(n.id)?.offsetHeight || NODE_DEFAULT_HEIGHT;
+          const nx1 = n.position.x - 20;
+          const nx2 = n.position.x + NODE_WIDTH + 20;
+          const ny1 = n.position.y - 26;
+          const ny2 = n.position.y + h + 26;
+          return nx2 > minEX + 40 && nx1 < maxEX - 40 && midLineY > ny1 && midLineY < ny2;
+        });
+        if (blocker) {
+          const bh = nodeElements.get(blocker.id)?.offsetHeight || NODE_DEFAULT_HEIGHT;
+          const blockerCenterY = blocker.position.y + bh / 2;
+          arcOffset = midLineY <= blockerCenterY ? -145 : 145;
+        }
+      }
+
+      const { d, midX, midY } = cubicPath(
+        p1.x,
+        p1.y + offsetY,
+        p2.x,
+        p2.y + offsetY,
+        isSelf,
+        arcOffset
+      );
 
       const isSelected = state.selectedEdgeId === edge.id;
       const isCycle = state.validation.cycleEdgeIds.has(edge.id);

@@ -140,7 +140,7 @@ export function mountToolbar(
   const modes: Array<{ id: ViewMode; label: string }> = [
     { id: 'editor', label: 'Editor' },
     { id: 'split', label: 'Split' },
-    { id: 'preview', label: 'Player Preview' },
+    { id: 'preview', label: 'Preview' },
   ];
   const modeBtns = new Map<ViewMode, HTMLButtonElement>();
   for (const m of modes) {
@@ -181,21 +181,24 @@ export function mountToolbar(
   layoutBtn.type = 'button';
   layoutBtn.id = 'btn-auto-layout';
   layoutBtn.className = 'btn';
-  layoutBtn.textContent = 'Auto-Layout';
+  layoutBtn.textContent = 'Layout';
+  layoutBtn.setAttribute('aria-label', 'Auto-layout graph left to right');
   layoutBtn.addEventListener('click', () => store.autoLayout());
 
   const snapBtn = document.createElement('button');
   snapBtn.type = 'button';
   snapBtn.id = 'btn-snap';
   snapBtn.className = 'btn btn-toggle';
-  snapBtn.textContent = 'Snap 20px';
+  snapBtn.textContent = 'Snap';
+  snapBtn.setAttribute('aria-label', 'Toggle 20px grid snapping');
   snapBtn.addEventListener('click', () => store.toggleSnap());
 
   const importBtn = document.createElement('button');
   importBtn.type = 'button';
   importBtn.id = 'btn-import';
   importBtn.className = 'btn';
-  importBtn.textContent = 'Import JSON';
+  importBtn.textContent = 'Import';
+  importBtn.setAttribute('aria-label', 'Import recipe graph JSON');
   importBtn.addEventListener('click', actions.openImport);
 
   const exportBtn = document.createElement('button');

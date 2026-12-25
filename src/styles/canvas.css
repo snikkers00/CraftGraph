@@ -109,6 +109,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 2;
 }
 
 .edge-pill {
@@ -119,15 +120,21 @@
   align-items: center;
   gap: 3px;
   padding: 2px 7px;
-  min-block-size: 20px;
+  min-block-size: 19px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
-  background: var(--bg-elevated);
+  background: rgba(24, 21, 18, 0.96);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.edge-pill:hover,
+.edge-pill.is-selected {
+  z-index: 5;
 }
 
 .edge-pill.kind-consumes {
@@ -161,11 +168,12 @@
 .canvas-nodes-layer {
   position: absolute;
   inset: 0;
+  z-index: 3;
 }
 
 .node-card {
   position: absolute;
-  inline-size: 212px;
+  inline-size: 224px;
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
@@ -329,12 +337,19 @@
   justify-content: space-between;
   gap: 8px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.node-stat-row > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .node-stat-val {
   color: var(--text-primary);
+  flex: 0 0 auto;
 }
 
 .node-rank-pill {
