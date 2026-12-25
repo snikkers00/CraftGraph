@@ -7,6 +7,8 @@ type PreviewFilter = 'all' | 'upgrades' | 'items' | 'craftable';
 export function mountPreview(el: HTMLElement, store: EditorStore): void {
   let activeFilter: PreviewFilter = 'all';
   let searchQuery = '';
+  let logOpen = false;
+  let lastPreviewSig = '';
 
   function formatStatValue(node: CraftNode, key: string, value: number | string | boolean): string {
     const def = node.stats.find((s) => s.key === key);
@@ -14,10 +16,55 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     return `${String(value)}${unit}`;
   }
 
-  function render(state: EditorState): void {
-    const activeEl = document.activeElement;
+  function computePreviewSig(state: EditorState): string {
+    const nodeSig = state.doc.nodes
+      .map((n) =>
+        [
+          n.id,
+          n.type,
+          n.name,
+          n.description,
+          n.category,
+          n.tags.join(','),
+          n.glyph,
+          n.dropAmount,
+          n.craftOutputQty,
+          n.maxRank,
+          n.costScaling.mode,
+          n.costScaling.factor,
+          (n.costScaling.customMultipliers ?? []).join(','),
+          JSON.stringify(n.stats),
+        ].join('|')
+      )
+      .join(';');
+    const edgeSig = state.doc.edges
+      .map((e) => `${e.id}:${e.source}:${e.target}:${e.kind}:${e.quantity}:${e.minRank}`)
+      .join(';');
+    return [
+      activeFilter,
+      searchQuery,
+      nodeSig,
+      edgeSig,
+      Array.from(state.validation.cycleNodeIds).sort().join(','),
+      JSON.stringify(state.sim.inventory),
+      JSON.stringify(state.sim.unlockedRanks),
+      state.sim.log.length,
+      state.sim.log[0]?.id ?? '',
+    ].join('::');
+  }
+
+  function render(state: EditorState, force = false): void {
+    const sig = computePreviewSig(state);
+    if (!force && sig === lastPreviewSig) return;
+    lastPreviewSig = sig;
+
+    const activeEl = document.activeElement as HTMLElement | null;
+    const focusedInside = Boolean(activeEl && el.contains(activeEl));
     const wasSearchFocused = activeEl?.id === 'preview-search-input';
     const selStart = wasSearchFocused ? (activeEl as HTMLInputElement).selectionStart : null;
+    const selEnd = wasSearchFocused ? (activeEl as HTMLInputElement).selectionEnd : null;
+    const prevFocusKey = focusedInside && !wasSearchFocused ? activeEl?.dataset.focusKey ?? null : null;
+    const prevScrollTop = el.scrollTop;
 
     el.innerHTML = '';
 
@@ -29,7 +76,8 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     h2.textContent = 'Player Crafting UI Preview';
     const sub = document.createElement('p');
     sub.className = 'preview-sub';
-    sub.textContent = 'Live simulation backed directly by your graph. Gather drops, test multi-rank scaling, and spot blocked recipes.';
+    sub.textContent =
+      'Live simulation backed directly by your graph. Gather drops, test multi-rank scaling, and spot blocked recipes.';
     titleBox.append(h2, sub);
 
     const actions = document.createElement('div');
@@ -37,6 +85,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     const waveBtn = document.createElement('button');
     waveBtn.type = 'button';
     waveBtn.id = 'btn-sim-wave';
+    waveBtn.dataset.focusKey = 'sim-wave';
     waveBtn.className = 'btn btn-primary';
     waveBtn.textContent = '+ Simulate Wave';
     waveBtn.addEventListener('click', () => store.simulateWave());
@@ -44,6 +93,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.id = 'btn-sim-reset';
+    resetBtn.dataset.focusKey = 'sim-reset';
     resetBtn.className = 'btn';
     resetBtn.textContent = 'Reset Run';
     resetBtn.addEventListener('click', () => store.resetSimulation());
@@ -51,9 +101,12 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     head.append(titleBox, actions);
     el.appendChild(head);
 
-    // Simulated Inventory Bar (Resources + owned/craftable Items)
+    // Simulated Inventory Bar (Resources + owned Items)
+    const getOwned = (id: string) =>
+      Object.hasOwn(state.sim.inventory, id) ? state.sim.inventory[id]! : 0;
+
     const invNodes = state.doc.nodes.filter(
-      (n) => n.type === 'resource' || (n.type === 'item' && (state.sim.inventory[n.id] ?? 0) > 0)
+      (n) => n.type === 'resource' || (n.type === 'item' && getOwned(n.id) > 0)
     );
     const invBar = document.createElement('div');
     invBar.className = 'inventory-bar';
@@ -66,7 +119,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
       invBar.appendChild(empty);
     } else {
       for (const node of invNodes) {
-        const count = state.sim.inventory[node.id] ?? 0;
+        const count = getOwned(node.id);
         const chip = document.createElement('div');
         chip.className = `inv-chip ${node.type === 'item' ? 'is-item' : 'is-resource'}`;
         const top = document.createElement('div');
@@ -85,6 +138,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
 
         const minusBtn = document.createElement('button');
         minusBtn.type = 'button';
+        minusBtn.dataset.focusKey = `inv-minus:${node.id}`;
         minusBtn.className = 'btn';
         minusBtn.textContent = '−';
         minusBtn.setAttribute('aria-label', `Remove 1 ${node.name}`);
@@ -92,6 +146,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
 
         const gatherBtn = document.createElement('button');
         gatherBtn.type = 'button';
+        gatherBtn.dataset.focusKey = `inv-gather:${node.id}`;
         gatherBtn.className = 'btn inv-gather-btn';
         gatherBtn.textContent = node.type === 'resource' ? `+${node.dropAmount}` : '+1';
         gatherBtn.setAttribute(
@@ -105,6 +160,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
 
         const plusBtn = document.createElement('button');
         plusBtn.type = 'button';
+        plusBtn.dataset.focusKey = `inv-plus5:${node.id}`;
         plusBtn.className = 'btn';
         plusBtn.textContent = '+5';
         plusBtn.setAttribute('aria-label', `Add 5 ${node.name}`);
@@ -173,7 +229,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     searchIn.setAttribute('placeholder', 'Filter by name, category, or tag...');
     searchIn.addEventListener('input', () => {
       searchQuery = searchIn.value;
-      render(store.getState());
+      render(store.getState(), true);
     });
     searchWrap.append(searchLabel, searchIn);
 
@@ -190,19 +246,20 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     for (const f of filters) {
       const fb = document.createElement('button');
       fb.type = 'button';
+      fb.dataset.focusKey = `filter:${f.id}`;
       fb.className = 'btn';
       fb.textContent = f.label;
       fb.setAttribute('aria-pressed', String(activeFilter === f.id));
       fb.addEventListener('click', () => {
         activeFilter = f.id;
-        render(store.getState());
+        render(store.getState(), true);
       });
       filterGroup.appendChild(fb);
     }
     controls.append(searchWrap, filterGroup);
     el.appendChild(controls);
 
-    // Craftable cards: all Upgrades, all Items, and synthesizable Resources (incoming edges > 0)
+    // Craftable cards
     const q = searchQuery.trim().toLowerCase();
     const candidates = state.doc.nodes.filter((n) => {
       if (n.type === 'resource') {
@@ -271,8 +328,7 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
         label.textContent = isMaxed ? 'MAX' : `${ev.currentRank}/${ev.maxRank}`;
         badge.appendChild(label);
       } else {
-        const owned = state.sim.inventory[node.id] ?? 0;
-        badge.textContent = `Owned: ${owned}`;
+        badge.textContent = `Owned: ${getOwned(node.id)}`;
       }
       cardHead.append(titleRow, badge);
       card.appendChild(cardHead);
@@ -284,7 +340,6 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
         card.appendChild(desc);
       }
 
-      // Stats preview (current -> next rank for upgrades)
       if (isUpgrade && Object.keys(ev.nextStats).length > 0) {
         const box = document.createElement('div');
         box.className = 'craft-stats-diff';
@@ -296,7 +351,6 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
           const valSpan = document.createElement('span');
           const curVal = ev.currentStats[k];
           if (ev.currentRank > 0 && !isMaxed && curVal !== undefined && curVal !== nextVal) {
-            valSpan.innerHTML = '';
             const cur = document.createTextNode(`${formatStatValue(node, k, curVal)} → `);
             const nxt = document.createElement('span');
             nxt.className = 'stat-next';
@@ -312,7 +366,6 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
         card.appendChild(box);
       }
 
-      // Requirements checklist
       if (ev.requirements.length > 0 && !isMaxed) {
         const ul = document.createElement('ul');
         ul.className = 'req-list';
@@ -337,11 +390,11 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
         card.appendChild(ul);
       }
 
-      // Footer CTA + diagnostic state
       const footer = document.createElement('div');
       footer.className = 'craft-card-footer';
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.dataset.focusKey = `craft:${node.id}`;
       btn.className = ev.canCraft ? 'btn btn-primary' : 'btn';
       btn.disabled = !ev.canCraft;
 
@@ -361,7 +414,13 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
       btn.addEventListener('click', () => store.craft(node.id));
       footer.appendChild(btn);
 
-      if (!ev.canCraft && ev.blockMessage && !isMaxed && ev.blockReason !== 'in_cycle' && ev.blockReason !== 'no_inputs') {
+      if (
+        !ev.canCraft &&
+        ev.blockMessage &&
+        !isMaxed &&
+        ev.blockReason !== 'in_cycle' &&
+        ev.blockReason !== 'no_inputs'
+      ) {
         const hint = document.createElement('span');
         hint.className = 'field-hint';
         hint.textContent = ev.blockMessage;
@@ -382,10 +441,14 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
     }
     el.appendChild(grid);
 
-    // Recent Craft Log
+    // Recent Craft Log (persists open state across re-renders)
     if (state.sim.log.length > 0) {
       const details = document.createElement('details');
       details.className = 'craft-log-details';
+      details.open = logOpen;
+      details.addEventListener('toggle', () => {
+        logOpen = details.open;
+      });
       const summary = document.createElement('summary');
       summary.textContent = `Recent Activity (${state.sim.log.length})`;
       const list = document.createElement('ol');
@@ -399,17 +462,25 @@ export function mountPreview(el: HTMLElement, store: EditorStore): void {
       el.appendChild(details);
     }
 
+    el.scrollTop = prevScrollTop;
     if (wasSearchFocused) {
       const newSearch = el.querySelector('#preview-search-input') as HTMLInputElement | null;
       if (newSearch) {
         newSearch.focus();
         if (selStart !== null) {
-          newSearch.setSelectionRange(selStart, selStart);
+          newSearch.setSelectionRange(selStart, selEnd ?? selStart);
         }
+      }
+    } else if (prevFocusKey) {
+      const restored = el.querySelector(
+        `[data-focus-key="${CSS.escape(prevFocusKey)}"]`
+      ) as HTMLElement | null;
+      if (restored && !restored.hasAttribute('disabled')) {
+        restored.focus();
       }
     }
   }
 
-  render(store.getState());
-  store.subscribe(render);
+  render(store.getState(), true);
+  store.subscribe((s) => render(s));
 }

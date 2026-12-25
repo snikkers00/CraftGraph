@@ -147,17 +147,27 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
 
   let contextWorldPos: Position = { x: 120, y: 120 };
 
+  const supportsPopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+
+  const closeContextPopover = (): void => {
+    if (supportsPopover && typeof contextPopover.hidePopover === 'function') {
+      try {
+        contextPopover.hidePopover();
+      } catch {
+        // ignore
+      }
+    } else {
+      contextPopover.classList.remove(':popover-open');
+    }
+  };
+
   function addContextItem(label: string, onSelect: () => void): void {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'menu-item menu-item-row';
     b.textContent = label;
     b.addEventListener('click', () => {
-      try {
-        contextPopover.hidePopover?.();
-      } catch {
-        // ignore
-      }
+      closeContextPopover();
       onSelect();
     });
     contextList.appendChild(b);
@@ -331,11 +341,24 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
     const menuH = 190;
     contextPopover.style.left = `${Math.max(8, Math.min(clientX, window.innerWidth - menuW))}px`;
     contextPopover.style.top = `${Math.max(8, Math.min(clientY, window.innerHeight - menuH))}px`;
-    try {
-      contextPopover.showPopover?.();
-    } catch {
-      // ignore if already open or unsupported
+    if (supportsPopover && typeof contextPopover.showPopover === 'function') {
+      try {
+        contextPopover.showPopover();
+      } catch {
+        // ignore if already open
+      }
+    } else {
+      contextPopover.classList.add(':popover-open');
     }
+  }
+
+  if (!supportsPopover) {
+    document.addEventListener('click', (e) => {
+      if (!contextPopover.contains(e.target as Node)) closeContextPopover();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeContextPopover();
+    });
   }
 
   container.addEventListener('contextmenu', (e) => {
@@ -508,7 +531,24 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
     const card = document.createElement('article');
     card.className = `node-card type-${node.type}`;
     card.dataset.nodeId = node.id;
+    card.tabIndex = 0;
     card.setAttribute('aria-label', `${node.type}: ${node.name}`);
+
+    card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        store.selectNode(card.dataset.nodeId!, e.shiftKey);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+      }
+    });
+    card.addEventListener('keyup', (e) => {
+      if (e.target !== card) return;
+      if (e.key === ' ') {
+        store.selectNode(card.dataset.nodeId!, e.shiftKey);
+      }
+    });
 
     const badges = document.createElement('div');
     badges.className = 'node-badges-top';
@@ -606,6 +646,8 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
 
     card.style.left = `${node.position.x}px`;
     card.style.top = `${node.position.y}px`;
+    if (isSelected) card.setAttribute('aria-current', 'true');
+    else card.removeAttribute('aria-current');
     card.setAttribute('aria-label', `${node.type}: ${node.name}${isCycle ? ' (circular error)' : isOrphan ? ' (orphan warning)' : ''}`);
 
     const badges = card.querySelector('.node-badges-top')!;
@@ -845,17 +887,17 @@ export function mountCanvas(container: HTMLElement, store: EditorStore): CanvasH
       else if (hasWarn) pill.classList.add('is-warning');
       pill.style.left = `${midX}px`;
       pill.style.top = `${midY}px`;
+      const prefix = isCycle ? '⟳ ' : hasWarn ? '! ' : '';
       pill.textContent =
         edge.kind === 'consumes'
-          ? isCycle
-            ? `⟳ ${edge.quantity}×`
-            : `${edge.quantity}×`
+          ? `${prefix}${edge.quantity}×`
           : isCycle
             ? `⟳ Req ${edge.minRank}`
-            : `Req Lv.${edge.minRank}`;
+            : `${prefix}Req Lv.${edge.minRank}`;
+      const diagSuffix = isCycle ? ' (circular error)' : hasWarn ? ' (warning)' : '';
       pill.setAttribute(
         'aria-label',
-        `${src.name} ${edge.kind} ${tgt.name} (${edge.kind === 'consumes' ? `${edge.quantity}` : `Lv.${edge.minRank}`}). Click to edit wire.`
+        `${src.name} ${edge.kind} ${tgt.name} (${edge.kind === 'consumes' ? `${edge.quantity}` : `Lv.${edge.minRank}`})${diagSuffix}. Click to edit wire.`
       );
       pill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       pill.addEventListener('click', selectEdgeHandler);

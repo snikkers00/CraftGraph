@@ -166,12 +166,60 @@ describe('Godot JSON v1.0 export/import', () => {
     if (!dangling.ok) expect(dangling.errors[0]).toMatch(/ghost/i);
   });
 
-  it('generates a ready-to-paste Godot 4 GDScript loader helper', () => {
+  it('preserves positional slots when custom_multipliers contains invalid entries', () => {
+    const raw = JSON.stringify({
+      schema_version: '1.0',
+      nodes: {
+        charm: {
+          id: 'charm',
+          type: 'upgrade',
+          name: 'Charm',
+          max_rank: 3,
+          cost_scaling: { mode: 'custom', factor: 1, custom_multipliers: [1, 'bad', 3] },
+        },
+      },
+      recipes: {},
+    });
+    const res = importFromGodotJson(raw);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.doc.nodes[0]?.costScaling.customMultipliers).toEqual([1, 1, 3]);
+  });
+
+  it('suffixes reserved prototype node key "constructor" across nodes and recipes on import', () => {
+    const raw = JSON.stringify({
+      schema_version: '1.0',
+      nodes: {
+        constructor: { id: 'constructor', type: 'resource', name: 'Constructor' },
+        charm: { id: 'charm', type: 'upgrade', name: 'Charm', max_rank: 2 },
+      },
+      recipes: {
+        charm: {
+          output_id: 'charm',
+          output_qty: 1,
+          consumes: [{ id: 'constructor', qty: 5 }],
+          requires: [],
+        },
+      },
+    });
+    const res = importFromGodotJson(raw);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.doc.nodes.some((n) => n.id === 'constructor')).toBe(false);
+    expect(res.doc.nodes.some((n) => n.id === 'constructor_node')).toBe(true);
+    expect(res.doc.edges[0]?.source).toBe('constructor_node');
+  });
+
+  it('generates a ready-to-paste Godot 4 GDScript loader helper with safety guards', () => {
     const gd = generateGodotLoaderScript();
     expect(gd).toContain('class_name CraftingDatabase');
     expect(gd).toContain('FileAccess.open');
     expect(gd).toContain('JSON.parse_string');
     expect(gd).toContain('func get_rank_data');
     expect(gd).toContain('func can_craft');
+    expect(gd).toContain('recipes.has(target_id)');
+    expect(gd).toContain('target_rank < 1');
+    expect(gd).toContain('idx >= 0 and idx < mults.size()');
+    expect(gd).toContain('consumes.is_empty()');
   });
 });

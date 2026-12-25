@@ -25,83 +25,100 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function sendFile(res, filePath, statusCode = 200) {
+function sendFile(method, res, filePath, statusCode = 200) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   res.writeHead(statusCode, {
     'Content-Type': contentType,
     'X-Content-Type-Options': 'nosniff',
   });
-  fs.createReadStream(filePath).pipe(res);
+  if (method === 'HEAD') {
+    res.end();
+    return;
+  }
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Internal Server Error');
+    } else {
+      res.destroy();
+    }
+  });
+  stream.pipe(res);
 }
 
-const server = http.createServer((req, res) => {
-  const method = req.method || 'GET';
-  if (method !== 'GET' && method !== 'HEAD') {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Method Not Allowed');
-    return;
-  }
+export function createAppServer(distDir = DIST_DIR) {
+  const resolvedDist = path.resolve(distDir);
 
-  const rawUrl = req.url || '/';
-  let pathname = '/';
-  try {
-    pathname = decodeURIComponent(new URL(rawUrl, `http://localhost:${PORT}`).pathname);
-  } catch {
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Bad Request');
-    return;
-  }
+  return http.createServer((req, res) => {
+    const method = req.method || 'GET';
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Method Not Allowed');
+      return;
+    }
 
-  const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
-  let targetPath = path.resolve(DIST_DIR, `.${safePath}`);
+    const rawUrl = req.url || '/';
+    let pathname = '/';
+    try {
+      pathname = decodeURIComponent(new URL(rawUrl, `http://localhost:${PORT}`).pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Bad Request');
+      return;
+    }
 
-  if (!targetPath.startsWith(DIST_DIR + path.sep) && targetPath !== DIST_DIR) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
-    return;
-  }
+    if (pathname.includes('\0')) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Bad Request');
+      return;
+    }
 
-  fs.stat(targetPath, (err, stats) => {
-    if (!err && stats.isFile()) {
-      if (method === 'HEAD') {
-        const ext = path.extname(targetPath).toLowerCase();
-        res.writeHead(200, {
-          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        res.end();
+    const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
+    const targetPath = path.resolve(resolvedDist, `.${safePath}`);
+
+    if (!targetPath.startsWith(resolvedDist + path.sep) && targetPath !== resolvedDist) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Forbidden');
+      return;
+    }
+
+    fs.stat(targetPath, (err, stats) => {
+      if (!err && stats.isFile()) {
+        sendFile(method, res, targetPath);
         return;
       }
-      sendFile(res, targetPath);
-      return;
-    }
 
-    if (!err && stats.isDirectory()) {
-      const indexInDir = path.join(targetPath, 'index.html');
-      if (fs.existsSync(indexInDir)) {
-        sendFile(res, indexInDir);
+      if (!err && stats.isDirectory()) {
+        const indexInDir = path.join(targetPath, 'index.html');
+        if (fs.existsSync(indexInDir)) {
+          sendFile(method, res, indexInDir);
+          return;
+        }
+      }
+
+      if (path.extname(pathname)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
         return;
       }
-    }
 
-    if (path.extname(pathname)) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
-      return;
-    }
+      const fallbackIndex = path.join(resolvedDist, 'index.html');
+      if (fs.existsSync(fallbackIndex)) {
+        sendFile(method, res, fallbackIndex);
+        return;
+      }
 
-    const fallbackIndex = path.join(DIST_DIR, 'index.html');
-    if (fs.existsSync(fallbackIndex)) {
-      sendFile(res, fallbackIndex);
-      return;
-    }
-
-    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Build output missing. Run npm run build first.');
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Build output missing. Run npm run build first.');
+    });
   });
-});
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`CraftGraph server listening on http://localhost:${PORT}`);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const server = createAppServer(DIST_DIR);
+  server.listen(PORT, HOST, () => {
+    console.log(`CraftGraph server listening on http://localhost:${PORT}`);
+  });
+}

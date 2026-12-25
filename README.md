@@ -32,8 +32,8 @@ npm start
 ## Core Concepts
 
 ### 1. Node Types
-- **Resource** (`aged bone`): Raw drops and currencies enemies leave behind (e.g., *Bones*, *Soul Shards*, *Cursed Iron*). Resources are valid root nodes with zero incoming wires. Set **Drop Amount** to control how much `+ Gather` and `+ Simulate Wave` grant in the live preview. *(If a Resource has incoming wires, it acts as a synthesizable material and can also be crafted.)*
-- **Item** (`forged steel`): Repeatable crafted materials or consumables (e.g., *Bone Dust*, *Sanctified Core*). Set **Output Quantity** to control how many items each craft yields.
+- **Resource** (`aged bone`): Raw drops and currencies enemies leave behind (e.g., *Bones*, *Soul Shards*, *Cursed Iron*). Resources are valid root nodes with zero incoming wires. Set **Drop Amount (+Gather)** to control how much the gather button (e.g., `+25`) and **+ Simulate Wave** grant in the live preview. *(If a Resource has incoming wires, it acts as a synthesizable material and can also be crafted.)*
+- **Item** (`forged steel`): Repeatable crafted materials or consumables (e.g., *Bone Dust*, *Sanctified Core*). Set **Output Quantity per Craft** to control how many items each craft yields.
 - **Upgrade** (`burnished copper`): Permanent multi-rank unlocks and charms (e.g., *Cooldown Shield*, *Thorns Aegis*, *Spectral Dash*). Configure **Max Rank** inside a single node instead of duplicating nodes for Level 1/2/3.
 
 Every node also supports custom **Category**, **Tags**, **Godot Icon Path** (`res://...`), **Description**, and typed **Stats & Effects** (`number`, `text`, or `boolean`) with optional `per_rank` deltas — keeping your schema future-proof as your game grows.
@@ -52,7 +52,7 @@ Multi-rank **Upgrade** nodes support four scaling modes, previewed live inside a
 | `flat` | `base` | 20, 20, 20 |
 | `linear` | `max(1, round(base * (1 + factor * (r - 1))))` | 20, 30, 40 (`factor = 0.5`) |
 | `multiplier` | `max(1, round(base * factor^(r - 1)))` | 20, 30, 45 (`factor = 1.5`) |
-| `custom` | `max(1, round(base * custom_multipliers[r - 1]))` | `[1, 2, 3.5]` → 20, 40, 70 |
+| `custom` | `max(1, round(base * (custom_multipliers[r - 1] ?? 1)))` | `[1, 2, 3.5]` → 20, 40, 70 |
 
 Numeric stats compute as `base + per_rank * (r - 1)` (for example, *Cooldown Shield* starts at `12s` cooldown with `per_rank: -2` → `12s → 10s → 8s`).
 
@@ -66,22 +66,22 @@ CraftGraph validates your graph on every edit so structural bugs never slip into
 |---|---|---|
 | **Crimson dashed wire + `CYCLE` badge** | Error | **Circular dependency** (including self-loops) across any mix of `Consumes` and `Requires` wires. Cycles are allowed to be wired so you can spot them immediately. Break one wire in the loop to resolve. |
 | **Amber dashed border + `ORPHAN` badge** | Warning | **Disconnected node** (0 in, 0 out), **Unused Resource** (crafted Resource with 0 outputs), or **Uncraftable Item/Upgrade** (0 inputs). Root `Resource` drops with 0 inputs are intentionally *not* flagged. |
-| **Amber wire advisory** | Warning | Either a `Consumes` wire originating from a permanent `Upgrade` (switch it to `Requires`) or a `Requires` wire whose `min_rank` exceeds the source Upgrade's `max_rank`. |
+| **Amber wire + `!` badge advisory** | Warning | Either a `Consumes` wire originating from a permanent `Upgrade` (switch it to `Requires`) or a `Requires` wire whose `min_rank` exceeds the source Upgrade's `max_rank`. |
 
 ---
 
 ## Testing with the Player Crafting UI Preview
 
-Switch to **Split** (`2`) or **Player Preview** (`3`) mode to playtest your graph live against a simulated inventory:
+Switch to **Split** (`2`) or **Preview** (`3`) mode to playtest your graph live against a simulated inventory:
 
-1. **Gather Drops:** Click individual `+25` / `+5` / `−` buttons on each resource, or hit **+ Simulate Wave** to grant a wave's worth of every Resource node at once.
+1. **Gather Drops:** Click individual resource buttons (e.g., `+25`, `+5`, `−`), or hit **+ Simulate Wave** to grant a wave's worth of every Resource node at once.
 2. **Craft & Upgrade:** Use the filter tabs (**All**, **Upgrades**, **Items**, **Craftable Now**) and search box to browse recipes. Each card shows:
-   - Current rank pips (`Lv. 1/3` or `MAX`),
+   - Current rank pips (`1/3` or `MAX`),
    - Live stat comparison (`cooldown_sec: 12s → 10s`),
    - Green/red requirement checklist for both scaled `Consumes` costs and `Requires` gates,
    - Explicit inline lock states if a recipe is blocked by a circular error or missing inputs.
 3. **Inspect Active Build:** Unlocked permanent upgrades appear in the **Active Permanent Build** summary strip with their current resolved stats.
-4. **Edit Live:** Tweak any cost, stat, or wire in the canvas or Inspector and watch the Player Preview update immediately. Click **Reset Run** to start fresh.
+4. **Edit Live:** Tweak any cost, stat, or wire in the canvas or Inspector and watch the Player Crafting UI Preview update immediately. Click **Reset Run** to start fresh.
 
 ---
 
@@ -90,7 +90,7 @@ Switch to **Split** (`2`) or **Player Preview** (`3`) mode to playtest your grap
 Click **Export Godot JSON** in the top bar:
 
 1. **Options (Godot JSON v1.0 tab):**
-   - **Include `_editor` layout (recommended):** Saves node canvas coordinates, glyphs, and viewport zoom so you can re-import the exact `.json` file back into CraftGraph later without losing your layout. Uncheck it if you want a lean production-only file.
+   - **Include `_editor` layout (lossless re-import):** Saves node canvas coordinates, glyphs, and viewport zoom so you can re-import the exact `.json` file back into CraftGraph later without losing your layout. Uncheck it if you want a lean production-only file.
    - **Include precomputed upgrade ranks (default ON):** Exports a `ranks` array on every Upgrade containing each rank's exact rounded `consumes` costs, `requires` gates, and resolved `stats`, so your Godot code never has to duplicate or guess scaling math.
 2. **GDScript Loader Tab:**
    - Switch to the **GDScript Loader (Godot 4)** tab and download or copy **`CraftingDatabase.gd`** into your project (`res://scripts/CraftingDatabase.gd`).
@@ -101,17 +101,17 @@ Click **Export Godot JSON** in the top bar:
 var db := CraftingDatabase.new()
 var err := db.load_from_file("res://data/recipe_graph.json")
 if err == OK:
-\tvar inventory := { "bones": 60, "bone_dust": 2 }
-\tvar unlocked := { "bone_charm": 1 }
+	var inventory := { "bones": 60, "bone_dust": 2 }
+	var unlocked := { "bone_charm": 1 }
 
-\tif db.can_craft("cooldown_shield", inventory, unlocked):
-\t\tvar rank_1 := db.get_rank_data("cooldown_shield", 1)
-\t\tprint("Cooldown Shield Lv.1 stats: ", rank_1["stats"])
-\t\tprint("Costs: ", rank_1["consumes"])
+	if db.can_craft("cooldown_shield", inventory, unlocked):
+		var rank_1 := db.get_rank_data("cooldown_shield", 1)
+		print("Cooldown Shield Lv.1 stats: ", rank_1["stats"])
+		print("Costs: ", rank_1["consumes"])
 ```
 
 ### Re-Importing Later
-Click **Import JSON** to upload or paste any CraftGraph `.json` file. If `_editor.positions` was omitted (for example, from a lean export or hand-edited JSON), CraftGraph automatically lays out the nodes left-to-right on import.
+Click **Import** in the top bar to upload or paste any CraftGraph `.json` file. If `_editor.positions` was omitted (for example, from a lean export or hand-edited JSON), CraftGraph automatically lays out the nodes left-to-right on import.
 
 ---
 
@@ -122,11 +122,13 @@ Click **Import JSON** to upload or paste any CraftGraph `.json` file. If `_edito
 | Pan canvas | Drag empty canvas, middle-mouse drag, or `Space` + drag |
 | Zoom at cursor | Mouse wheel (`25%` – `200%`) |
 | Add node at cursor | Double-click or right-click empty canvas |
+| Select node with keyboard | `Tab` to node card, press `Enter` or `Space` (`Shift` for multi-select) |
 | Wire nodes | Drag right output port → left input port |
 | Multi-select & move | `Shift` + click nodes, then drag |
 | Fit all nodes / Reset 100% | `F` / `0` |
 | Zoom in / out | `+` / `-` |
-| Switch view mode | `1` (Editor), `2` (Split), `3` (Player Preview) |
+| Switch view mode | `1` (Editor), `2` (Split), `3` (Preview) |
+| Toolbar quick actions | **Layout** (auto-arrange), **Snap** (20px grid), **Import**, **Export Godot JSON** |
 | Undo / Redo | `Ctrl/Cmd + Z` / `Ctrl/Cmd + Shift + Z` (or `Ctrl/Cmd + Y`) |
 | Duplicate selected node | `Ctrl/Cmd + D` |
 | Delete selected node or wire | `Delete` or `Backspace` |
@@ -148,6 +150,6 @@ src/
 │   └── store.ts      # Reactive state, 50-step Undo/Redo & browser autosave
 ├── ui/           # Toolbar, DOM+SVG canvas, Inspector, Player Preview & native modals
 └── styles/       # Vanilla CSS tactile dark drafting-table design system
-tests/            # Vitest unit tests covering the entire core engine
+tests/            # Vitest unit tests covering the core engine and HTTP server
 server.js         # Zero-dependency Node.js static server for dist/
 ```

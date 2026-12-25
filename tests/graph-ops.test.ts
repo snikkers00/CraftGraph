@@ -24,10 +24,14 @@ function emptyDoc(): GraphDocument {
 }
 
 describe('ID utilities', () => {
-  it('slugifies names to snake_case and falls back to node', () => {
+  it('slugifies names to snake_case, falls back to node, and suffixes reserved prototype keys', () => {
     expect(slugifyId('Cooldown Shield!')).toBe('cooldown_shield');
     expect(slugifyId('  Soul  --  Shards  ')).toBe('soul_shards');
     expect(slugifyId('!!!')).toBe('node');
+    expect(slugifyId('Constructor')).toBe('constructor_node');
+    expect(slugifyId('__proto__')).toBe('proto');
+    expect(slugifyId('toString')).toBe('tostring_node');
+    expect(slugifyId('prototype')).toBe('prototype_node');
   });
 
   it('generates unique IDs with numeric suffix', () => {

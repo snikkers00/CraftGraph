@@ -140,4 +140,41 @@ describe('computeRankTable', () => {
       { rank: 3, consumes: { bones: 40 }, requires: { bone_charm: 1 }, stats: { cooldown_sec: 8 } },
     ]);
   });
+
+  it('ignores reserved prototype keys in computeStatsAtRank', () => {
+    const stats = [
+      { key: '__proto__', value: 99 },
+      { key: 'constructor', value: 'bad' },
+      { key: 'prototype', value: true },
+      { key: 'armor', value: 2 },
+    ];
+    const out = computeStatsAtRank(stats, 1);
+    expect(Object.keys(out)).toEqual(['armor']);
+    expect(out.armor).toBe(2);
+  });
+
+  it('handles edge source named constructor without reading Object.prototype', () => {
+    const node: CraftNode = {
+      id: 'target',
+      type: 'upgrade',
+      name: 'Target',
+      description: '',
+      category: 'charm',
+      tags: [],
+      icon: '',
+      glyph: '✦',
+      stats: [],
+      dropAmount: 1,
+      craftOutputQty: 1,
+      maxRank: 1,
+      costScaling: { mode: 'flat', factor: 1 },
+      position: { x: 0, y: 0 },
+    };
+    const incoming: CraftEdge[] = [
+      { id: 'e1', source: 'constructor', target: 'target', kind: 'consumes', quantity: 5, minRank: 1 },
+    ];
+    const rows = computeRankTable(node, incoming);
+    expect(Object.hasOwn(rows[0]!.consumes, 'constructor')).toBe(true);
+    expect(rows[0]!.consumes['constructor']).toBe(5);
+  });
 });

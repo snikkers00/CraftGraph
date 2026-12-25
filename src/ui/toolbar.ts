@@ -61,6 +61,32 @@ export function mountToolbar(
   presetsMenu.className = 'menu-list';
   presetsMenu.setAttribute('aria-label', 'Starter graph presets');
 
+  const supportsPopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+
+  const isPopoverOpen = (): boolean => {
+    if (supportsPopover) {
+      try {
+        return presetsPopover.matches(':popover-open');
+      } catch {
+        return false;
+      }
+    }
+    return presetsPopover.classList.contains(':popover-open');
+  };
+
+  const closePresetsPopover = (): void => {
+    if (supportsPopover && typeof presetsPopover.hidePopover === 'function') {
+      try {
+        presetsPopover.hidePopover();
+      } catch {
+        // ignore
+      }
+    } else {
+      presetsPopover.classList.remove(':popover-open');
+      presetsBtn.setAttribute('aria-expanded', 'false');
+    }
+  };
+
   for (const preset of listPresets()) {
     const item = document.createElement('button');
     item.type = 'button';
@@ -75,13 +101,7 @@ export function mountToolbar(
     item.append(t, sub);
     item.addEventListener('click', () => {
       store.loadPreset(preset.id);
-      if (typeof presetsPopover.hidePopover === 'function') {
-        try {
-          presetsPopover.hidePopover();
-        } catch {
-          // ignore
-        }
-      }
+      closePresetsPopover();
     });
     presetsMenu.appendChild(item);
   }
@@ -89,15 +109,28 @@ export function mountToolbar(
 
   presetsBtn.addEventListener('click', () => {
     positionPopoverUnderButton(presetsBtn, presetsPopover);
-  });
-
-  presetsPopover.addEventListener('toggle', () => {
-    const isOpen = presetsPopover.matches(':popover-open');
-    presetsBtn.setAttribute('aria-expanded', String(isOpen));
-    if (isOpen) {
-      positionPopoverUnderButton(presetsBtn, presetsPopover);
+    if (!supportsPopover) {
+      const open = presetsPopover.classList.toggle(':popover-open');
+      presetsBtn.setAttribute('aria-expanded', String(open));
     }
   });
+
+  if (supportsPopover) {
+    presetsPopover.addEventListener('toggle', () => {
+      const open = isPopoverOpen();
+      presetsBtn.setAttribute('aria-expanded', String(open));
+      if (open) positionPopoverUnderButton(presetsBtn, presetsPopover);
+    });
+  } else {
+    document.addEventListener('click', (e) => {
+      if (!presetsPopover.contains(e.target as Node) && e.target !== presetsBtn) {
+        closePresetsPopover();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePresetsPopover();
+    });
+  }
 
   const addResource = document.createElement('button');
   addResource.type = 'button';

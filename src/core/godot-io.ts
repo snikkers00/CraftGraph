@@ -246,9 +246,9 @@ export function importFromGodotJson(rawJson: string): ImportResult {
           ? Math.max(0, rawNode.cost_scaling.factor)
           : defaults.costScaling.factor;
       const customMultipliers = Array.isArray(rawNode.cost_scaling.custom_multipliers)
-        ? rawNode.cost_scaling.custom_multipliers
-            .filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
-            .map((n) => (n > 0 ? n : 1))
+        ? rawNode.cost_scaling.custom_multipliers.map((n) =>
+            typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 1
+          )
         : undefined;
       costScaling = customMultipliers ? { mode, factor, customMultipliers } : { mode, factor };
     }
@@ -437,7 +437,9 @@ func get_node_def(node_id: String) -> Dictionary:
 
 func get_rank_data(upgrade_id: String, target_rank: int) -> Dictionary:
 \tvar node: Dictionary = nodes.get(upgrade_id, {})
-\tif node.is_empty():
+\tif node.is_empty() or target_rank < 1:
+\t\treturn {}
+\tif node.get("type") == "upgrade" and target_rank > int(node.get("max_rank", 1)):
 \t\treturn {}
 \tvar ranks: Array = node.get("ranks", [])
 \tfor row in ranks:
@@ -457,7 +459,7 @@ func get_rank_data(upgrade_id: String, target_rank: int) -> Dictionary:
 
 func can_craft(target_id: String, inventory: Dictionary, unlocked_ranks: Dictionary) -> bool:
 \tvar node: Dictionary = nodes.get(target_id, {})
-\tif node.is_empty():
+\tif node.is_empty() or not recipes.has(target_id):
 \t\treturn false
 \tvar target_rank := 1
 \tif node.get("type") == "upgrade":
@@ -469,31 +471,37 @@ func can_craft(target_id: String, inventory: Dictionary, unlocked_ranks: Diction
 \tvar data := get_rank_data(target_id, target_rank)
 \tif data.is_empty():
 \t\treturn false
-\tfor req_id in data.get("requires", {}).keys():
-\t\tvar min_needed := int(data.requires[req_id])
+\tvar consumes: Dictionary = data.get("consumes", {})
+\tvar requires: Dictionary = data.get("requires", {})
+\tif consumes.is_empty() and requires.is_empty():
+\t\treturn false
+\tfor req_id in requires.keys():
+\t\tvar min_needed := int(requires[req_id])
 \t\tvar src: Dictionary = nodes.get(req_id, {})
 \t\tvar have := int(unlocked_ranks.get(req_id, 0)) if src.get("type") == "upgrade" else int(inventory.get(req_id, 0))
 \t\tif have < min_needed:
 \t\t\treturn false
-\tfor res_id in data.get("consumes", {}).keys():
-\t\tvar qty_needed := int(data.consumes[res_id])
+\tfor res_id in consumes.keys():
+\t\tvar qty_needed := int(consumes[res_id])
 \t\tif int(inventory.get(res_id, 0)) < qty_needed:
 \t\t\treturn false
 \treturn true
 
 func _scale_cost(base_qty: int, rank: int, scaling: Dictionary) -> int:
+\tvar safe_rank := maxi(1, rank)
 \tvar mode: String = str(scaling.get("mode", "flat"))
-\tvar factor: float = float(scaling.get("factor", 1.0))
+\tvar factor: float = maxf(0.0, float(scaling.get("factor", 1.0)))
 \tvar raw := float(base_qty)
 \tmatch mode:
 \t\t"linear":
-\t\t\traw = base_qty * (1.0 + factor * (rank - 1))
+\t\t\traw = base_qty * (1.0 + factor * (safe_rank - 1))
 \t\t"multiplier":
-\t\t\traw = base_qty * pow(factor, rank - 1)
+\t\t\traw = base_qty * pow(factor, safe_rank - 1)
 \t\t"custom":
 \t\t\tvar mults: Array = scaling.get("custom_multipliers", [])
-\t\t\tvar mult := float(mults[rank - 1]) if rank - 1 < mults.size() else 1.0
-\t\t\traw = base_qty * mult
+\t\t\tvar idx := safe_rank - 1
+\t\t\tvar mult := float(mults[idx]) if idx >= 0 and idx < mults.size() else 1.0
+\t\t\traw = base_qty * (mult if mult > 0.0 else 1.0)
 \treturn maxi(1, int(round(raw)))
 
 func _compute_stats(node: Dictionary, rank: int) -> Dictionary:

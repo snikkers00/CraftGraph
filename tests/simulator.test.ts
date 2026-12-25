@@ -206,4 +206,61 @@ describe('multi-rank crafting and evaluation', () => {
     expect(sanitized.inventory).toEqual({ bones: 50 });
     expect(sanitized.unlockedRanks).toEqual({ cooldown_shield: 1 });
   });
+
+  it('handles a node ID matching Object.prototype.constructor without NaN or string concatenation', () => {
+    const doc: GraphDocument = {
+      meta: { name: 'Proto Safety', description: '' },
+      nodes: [
+        {
+          id: 'constructor',
+          type: 'resource',
+          name: 'Ctor',
+          description: '',
+          category: 'drop',
+          tags: [],
+          icon: '',
+          glyph: '🦴',
+          stats: [],
+          dropAmount: 10,
+          craftOutputQty: 1,
+          maxRank: 1,
+          costScaling: { mode: 'flat', factor: 1 },
+          position: { x: 0, y: 0 },
+        },
+        {
+          id: 'widget',
+          type: 'item',
+          name: 'Widget',
+          description: '',
+          category: 'material',
+          tags: [],
+          icon: '',
+          glyph: '⚒',
+          stats: [],
+          dropAmount: 1,
+          craftOutputQty: 1,
+          maxRank: 1,
+          costScaling: { mode: 'flat', factor: 1 },
+          position: { x: 100, y: 0 },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'constructor', target: 'widget', kind: 'consumes', quantity: 5, minRank: 1 },
+      ],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    };
+
+    const validation = validateGraph(doc);
+    let sim = createInitialSimulation();
+
+    const beforeGather = evaluateRecipe(doc, sim, validation, 'widget');
+    expect(beforeGather.requirements[0]?.have).toBe(0);
+    expect(beforeGather.canCraft).toBe(false);
+
+    sim = gatherResource(sim, doc, 'constructor');
+    expect(sim.inventory['constructor']).toBe(10);
+
+    sim = simulateWave(sim, doc);
+    expect(sim.inventory['constructor']).toBe(20);
+  });
 });

@@ -13,6 +13,21 @@ import type {
 
 let logSeq = 1;
 
+function getOwnNum(record: Record<string, number>, key: string): number {
+  if (!Object.hasOwn(record, key)) return 0;
+  const value = record[key];
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+function setOwnNum(record: Record<string, number>, key: string, value: number): void {
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 function makeLogEntry(
   nodeId: string,
   nodeName: string,
@@ -55,7 +70,7 @@ export function sanitizeSimulationForGraph(
   for (const [id, rawCount] of Object.entries(sim.inventory)) {
     if (!nodeMap.has(id)) continue;
     const count = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0;
-    if (count > 0) inventory[id] = count;
+    if (count > 0) setOwnNum(inventory, id, count);
   }
 
   for (const [id, rawRank] of Object.entries(sim.unlockedRanks)) {
@@ -63,7 +78,7 @@ export function sanitizeSimulationForGraph(
     if (!node || node.type !== 'upgrade') continue;
     const maxRank = sanitizePositiveInt(node.maxRank, 1);
     const rank = Number.isFinite(rawRank) ? Math.max(0, Math.min(maxRank, Math.floor(rawRank))) : 0;
-    if (rank > 0) unlockedRanks[id] = rank;
+    if (rank > 0) setOwnNum(unlockedRanks, id, rank);
   }
 
   return {
@@ -83,10 +98,12 @@ export function gatherResource(
   if (!node) return sim;
   const mult = sanitizePositiveInt(multiplier, 1);
   const delta = sanitizePositiveInt(node.dropAmount, 1) * mult;
-  const current = Number.isFinite(sim.inventory[nodeId]) ? Math.max(0, sim.inventory[nodeId]!) : 0;
+  const current = getOwnNum(sim.inventory, nodeId);
+  const nextInventory = { ...sim.inventory };
+  setOwnNum(nextInventory, nodeId, current + delta);
   return {
     ...sim,
-    inventory: { ...sim.inventory, [nodeId]: current + delta },
+    inventory: nextInventory,
     log: appendLog(
       sim.log,
       makeLogEntry(node.id, node.name, node.type, 'gather', `+${delta} ${node.name}`)
@@ -102,9 +119,11 @@ export function setInventoryCount(
   const safe = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
   const nextInventory = { ...sim.inventory };
   if (safe === 0) {
-    delete nextInventory[nodeId];
+    if (Object.hasOwn(nextInventory, nodeId)) {
+      delete nextInventory[nodeId];
+    }
   } else {
-    nextInventory[nodeId] = safe;
+    setOwnNum(nextInventory, nodeId, safe);
   }
   return { ...sim, inventory: nextInventory };
 }
@@ -117,7 +136,7 @@ export function simulateWave(sim: SimulationState, doc: GraphDocument): Simulati
   const parts: string[] = [];
   for (const res of resources) {
     const amount = sanitizePositiveInt(res.dropAmount, 1);
-    inventory[res.id] = (inventory[res.id] ?? 0) + amount;
+    setOwnNum(inventory, res.id, getOwnNum(inventory, res.id) + amount);
     parts.push(`+${amount} ${res.name}`);
   }
 
@@ -159,7 +178,7 @@ export function evaluateRecipe(
   const isUpgrade = node.type === 'upgrade';
   const maxRank = isUpgrade ? sanitizePositiveInt(node.maxRank, 1) : 1;
   const currentRank = isUpgrade
-    ? Math.max(0, Math.min(maxRank, Math.floor(sim.unlockedRanks[node.id] ?? 0)))
+    ? Math.max(0, Math.min(maxRank, getOwnNum(sim.unlockedRanks, node.id)))
     : 0;
   const nextRank = isUpgrade ? Math.min(maxRank, currentRank + 1) : 1;
   const outputQty = isUpgrade ? 1 : sanitizePositiveInt(node.craftOutputQty, 1);
@@ -181,8 +200,8 @@ export function evaluateRecipe(
         : sanitizePositiveInt(edge.quantity, 1);
       const have =
         source.type === 'upgrade'
-          ? Math.max(0, Math.floor(sim.unlockedRanks[source.id] ?? 0))
-          : Math.max(0, Math.floor(sim.inventory[source.id] ?? 0));
+          ? getOwnNum(sim.unlockedRanks, source.id)
+          : getOwnNum(sim.inventory, source.id);
       return {
         edgeId: edge.id,
         sourceId: source.id,
@@ -199,8 +218,8 @@ export function evaluateRecipe(
     const required = sanitizePositiveInt(edge.minRank, 1);
     const have =
       source.type === 'upgrade'
-        ? Math.max(0, Math.floor(sim.unlockedRanks[source.id] ?? 0))
-        : Math.max(0, Math.floor(sim.inventory[source.id] ?? 0));
+        ? getOwnNum(sim.unlockedRanks, source.id)
+        : getOwnNum(sim.inventory, source.id);
     const unreachable =
       source.type === 'upgrade' && required > sanitizePositiveInt(source.maxRank, 1);
     return {
@@ -300,7 +319,6 @@ export function evaluateRecipe(
     };
   }
 
-  // Aggregate total consumes per source in case of multiple wires (edge-safe guard)
   const neededBySource = new Map<string, number>();
   for (const r of requirements) {
     if (r.kind !== 'consumes') continue;
@@ -310,8 +328,8 @@ export function evaluateRecipe(
     const source = nodeMap.get(sourceId)!;
     const have =
       source.type === 'upgrade'
-        ? Math.max(0, Math.floor(sim.unlockedRanks[sourceId] ?? 0))
-        : Math.max(0, Math.floor(sim.inventory[sourceId] ?? 0));
+        ? getOwnNum(sim.unlockedRanks, sourceId)
+        : getOwnNum(sim.inventory, sourceId);
     if (have < needed) {
       return {
         nodeId,
@@ -372,20 +390,25 @@ export function craftNode(
     const src = nodeMap.get(req.sourceId);
     if (!src) continue;
     if (src.type === 'upgrade') {
-      // Edge advisory warns against this, but handle non-destructively if forced
-      const nextVal = Math.max(0, (unlockedRanks[src.id] ?? 0) - req.required);
-      if (nextVal === 0) delete unlockedRanks[src.id];
-      else unlockedRanks[src.id] = nextVal;
+      const nextVal = Math.max(0, getOwnNum(unlockedRanks, src.id) - req.required);
+      if (nextVal === 0) {
+        if (Object.hasOwn(unlockedRanks, src.id)) delete unlockedRanks[src.id];
+      } else {
+        setOwnNum(unlockedRanks, src.id, nextVal);
+      }
     } else {
-      const nextVal = Math.max(0, (inventory[src.id] ?? 0) - req.required);
-      if (nextVal === 0) delete inventory[src.id];
-      else inventory[src.id] = nextVal;
+      const nextVal = Math.max(0, getOwnNum(inventory, src.id) - req.required);
+      if (nextVal === 0) {
+        if (Object.hasOwn(inventory, src.id)) delete inventory[src.id];
+      } else {
+        setOwnNum(inventory, src.id, nextVal);
+      }
     }
   }
 
   let logEntry: CraftLogEntry;
   if (node.type === 'upgrade') {
-    unlockedRanks[node.id] = evaluation.nextRank;
+    setOwnNum(unlockedRanks, node.id, evaluation.nextRank);
     logEntry = makeLogEntry(
       node.id,
       node.name,
@@ -394,7 +417,7 @@ export function craftNode(
       `Upgraded ${node.name} to Lv.${evaluation.nextRank}/${evaluation.maxRank}`
     );
   } else {
-    inventory[node.id] = (inventory[node.id] ?? 0) + evaluation.outputQty;
+    setOwnNum(inventory, node.id, getOwnNum(inventory, node.id) + evaluation.outputQty);
     logEntry = makeLogEntry(
       node.id,
       node.name,
@@ -423,7 +446,7 @@ export function getActiveBuildSummary(
   for (const node of doc.nodes) {
     if (node.type !== 'upgrade') continue;
     const maxRank = sanitizePositiveInt(node.maxRank, 1);
-    const rank = Math.max(0, Math.min(maxRank, Math.floor(sim.unlockedRanks[node.id] ?? 0)));
+    const rank = Math.max(0, Math.min(maxRank, getOwnNum(sim.unlockedRanks, node.id)));
     if (rank <= 0) continue;
     items.push({
       node,

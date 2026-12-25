@@ -40,6 +40,8 @@ export function computeScaledCost(baseQty: number, rank: number, scaling: CostSc
   return Math.max(1, Math.round(raw));
 }
 
+const RESERVED_STAT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function computeStatsAtRank(
   stats: StatDef[],
   rank: number
@@ -49,7 +51,7 @@ export function computeStatsAtRank(
 
   for (const stat of stats) {
     const key = stat.key.trim();
-    if (!key) continue;
+    if (!key || RESERVED_STAT_KEYS.has(key)) continue;
     if (typeof stat.value === 'number') {
       const base = Number.isFinite(stat.value) ? stat.value : 0;
       const perRank =
@@ -78,10 +80,22 @@ export function computeRankTable(node: CraftNode, incomingEdges: CraftEdge[]): R
           node.type === 'upgrade'
             ? computeScaledCost(edge.quantity, rank, node.costScaling)
             : sanitizePositiveInt(edge.quantity, 1);
-        consumes[edge.source] = (consumes[edge.source] ?? 0) + qty;
+        const prev = Object.hasOwn(consumes, edge.source) ? consumes[edge.source]! : 0;
+        Object.defineProperty(consumes, edge.source, {
+          value: prev + qty,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       } else {
         const minReq = sanitizePositiveInt(edge.minRank, 1);
-        requires[edge.source] = Math.max(requires[edge.source] ?? 0, minReq);
+        const prev = Object.hasOwn(requires, edge.source) ? requires[edge.source]! : 0;
+        Object.defineProperty(requires, edge.source, {
+          value: Math.max(prev, minReq),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
 

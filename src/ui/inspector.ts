@@ -53,15 +53,35 @@ export function mountInspector(
     const edge = state.selectedEdgeId
       ? state.doc.edges.find((e) => e.id === state.selectedEdgeId)
       : undefined;
+    const nodeSig = node
+      ? JSON.stringify({
+          id: node.id,
+          type: node.type,
+          name: node.name,
+          description: node.description,
+          category: node.category,
+          tags: node.tags,
+          icon: node.icon,
+          glyph: node.glyph,
+          dropAmount: node.dropAmount,
+          craftOutputQty: node.craftOutputQty,
+          maxRank: node.maxRank,
+          costScaling: node.costScaling,
+          stats: node.stats,
+        })
+      : '';
+    const edgeSig = edge ? JSON.stringify(edge) : '';
+    const diagSig = state.validation.diagnostics.map((d) => `${d.id}:${d.severity}:${d.message}`).join('|');
     return [
       state.selectedNodeIds.join(','),
       state.selectedEdgeId ?? '',
+      state.doc.meta.name,
+      state.doc.meta.description,
       state.doc.nodes.length,
       state.doc.edges.length,
-      state.validation.errorCount,
-      state.validation.warningCount,
-      node ? `${node.id}:${node.type}:${node.maxRank}:${node.costScaling.mode}:${node.glyph}:${node.stats.length}` : '',
-      edge ? `${edge.id}:${edge.kind}:${edge.quantity}:${edge.minRank}` : '',
+      diagSig,
+      nodeSig,
+      edgeSig,
       state.doc.edges.map((e) => `${e.id}:${e.source}:${e.target}:${e.kind}:${e.quantity}:${e.minRank}`).join('|'),
     ].join('::');
   }
@@ -383,10 +403,14 @@ export function mountInspector(
         customInput.dataset.mono = 'true';
         customInput.value = (node.costScaling.customMultipliers ?? [1]).join(', ');
         customInput.addEventListener('change', () => {
-          const parsed = customInput.value
-            .split(',')
-            .map((s) => Number(s.trim()))
-            .filter((n) => Number.isFinite(n) && n > 0);
+          const parts = customInput.value.split(',').map((s) => s.trim());
+          while (parts.length > 0 && parts[parts.length - 1] === '') {
+            parts.pop();
+          }
+          const parsed = parts.map((s) => {
+            const n = Number(s);
+            return s !== '' && Number.isFinite(n) && n > 0 ? n : 1;
+          });
           store.updateNode(node.id, {
             costScaling: {
               ...node.costScaling,
@@ -857,20 +881,15 @@ export function mountInspector(
   function render(state: EditorState, force = false): void {
     const selKey = `${state.selectedNodeIds.join(',')}|${state.selectedEdgeId ?? ''}`;
     const structSig = computeStructuralSig(state);
-    // Avoid disrupting active text input while dragging/panning/typing
-    const focusedInside = el.contains(document.activeElement);
-    const activeTag = document.activeElement?.tagName.toLowerCase();
-    const editingField = focusedInside && (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select');
 
-    if (!force && selKey === lastSelectionKey && (structSig === lastStructuralSig || editingField)) {
-      // Keep rank table live when edge changes without clobbering focused input
-      const tableWrap = el.querySelector('#insp-rank-table') as HTMLElement | null;
-      if (tableWrap && state.selectedNodeIds.length === 1) {
-        const node = state.doc.nodes.find((n) => n.id === state.selectedNodeIds[0]);
-        if (node) renderRankTableInto(tableWrap, node, state);
-      }
+    if (!force && selKey === lastSelectionKey && structSig === lastStructuralSig) {
       return;
     }
+
+    const activeEl = document.activeElement as HTMLElement | null;
+    const focusedInside = Boolean(activeEl && el.contains(activeEl));
+    const prevFocusId = focusedInside && activeEl?.id ? activeEl.id : null;
+    const prevScrollTop = el.scrollTop;
 
     lastSelectionKey = selKey;
     lastStructuralSig = structSig;
@@ -879,19 +898,25 @@ export function mountInspector(
       const edge = state.doc.edges.find((e) => e.id === state.selectedEdgeId);
       if (edge) {
         renderEdgeEditor(edge, state);
-        return;
+      } else {
+        renderGraphOverview(state);
       }
-    }
-
-    if (state.selectedNodeIds.length === 1) {
+    } else if (state.selectedNodeIds.length === 1) {
       const node = state.doc.nodes.find((n) => n.id === state.selectedNodeIds[0]);
       if (node) {
         renderNodeEditor(node, state);
-        return;
+      } else {
+        renderGraphOverview(state);
       }
+    } else {
+      renderGraphOverview(state);
     }
 
-    renderGraphOverview(state);
+    el.scrollTop = prevScrollTop;
+    if (prevFocusId) {
+      const restored = el.querySelector(`#${CSS.escape(prevFocusId)}`) as HTMLElement | null;
+      restored?.focus();
+    }
   }
 
   function focusDiagnostics(): void {
