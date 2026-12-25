@@ -1,8 +1,60 @@
+<div align="center">
+
 # CraftGraph
 
-A local-first **Crafting & Tech-Tree Graph Editor** built for indie game developers. Design resource drops, craftable items, and multi-rank permanent upgrades on a zoomable drafting canvas, catch broken recipes automatically, playtest your economy in a live **Player Crafting UI Preview**, and export clean, lossless JSON ready for **Godot 4**.
+**A local-first Crafting & Tech-Tree Graph Editor built for indie game developers.**
+
+Design enemy resource drops, craftable items, and multi-rank permanent upgrades on a zoomable drafting canvas, catch broken recipes automatically, playtest your economy in a live **Player Crafting UI Preview**, and export clean, lossless JSON ready for **Godot 4**.
+
+<p>
+  <a href="https://snikkers00.github.io/CraftGraph/">
+    <img alt="Live Demo" src="https://img.shields.io/badge/Live_Demo-Launch_CraftGraph-d98445?style=for-the-badge&labelColor=24211d" />
+  </a>
+  <a href="https://github.com/snikkers00/CraftGraph/actions/workflows/deploy-pages.yml">
+    <img alt="Deploy Status" src="https://img.shields.io/github/actions/workflow/status/snikkers00/CraftGraph/deploy-pages.yml?branch=main&style=for-the-badge&label=Pages_Build&labelColor=24211d&color=62ad74" />
+  </a>
+  <a href="LICENSE">
+    <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-d4b98c?style=for-the-badge&labelColor=24211d" />
+  </a>
+</p>
+
+<p>
+  <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-6ca6a6?style=flat-square&logo=typescript&logoColor=ece6dc&labelColor=24211d" />
+  <img alt="Vite 6" src="https://img.shields.io/badge/Vite-6-d4b98c?style=flat-square&logo=vite&logoColor=ece6dc&labelColor=24211d" />
+  <img alt="Godot 4 Ready" src="https://img.shields.io/badge/Godot_4-JSON_Ready-6ca6a6?style=flat-square&logo=godotengine&logoColor=ece6dc&labelColor=24211d" />
+  <img alt="Vitest" src="https://img.shields.io/badge/Vitest-50_Tests-62ad74?style=flat-square&logo=vitest&logoColor=ece6dc&labelColor=24211d" />
+  <img alt="Vanilla DOM + SVG" src="https://img.shields.io/badge/Canvas-Vanilla_DOM_%2B_SVG-d98445?style=flat-square&labelColor=24211d" />
+</p>
+
+<p>
+  <a href="https://snikkers00.github.io/CraftGraph/">Live Demo</a> ·
+  <a href="#highlights">Highlights</a> ·
+  <a href="#core-concepts">Core Concepts</a> ·
+  <a href="#testing-with-the-player-crafting-ui-preview">Player Preview</a> ·
+  <a href="#using-exported-json-in-godot-4">Godot 4 Export</a> ·
+  <a href="#quick-start">Quick Start</a>
+</p>
+
+<br />
+
+<img alt="CraftGraph — Node Graph Editor and Multi-Rank Inspector" src="docs/images/craftgraph-editor.png" width="100%" />
+<sub><em>Bone Charm Reliquary preset on the drafting canvas with Cooldown Shield selected in the right Inspector.</em></sub>
+
+</div>
+
+<br />
 
 No account, login, or backend database required — your work auto-saves in your browser and round-trips directly with `.json` files in your game project.
+
+---
+
+## Highlights
+
+- **Bespoke drafting canvas:** Place, drag, snap, and wire `Resource`, `Item`, and multi-rank `Upgrade` nodes with obstacle-avoiding Bézier curves, minimap navigation, and 50-step Undo/Redo.
+- **Multi-rank charms in a single node:** Configure `flat`, `linear`, `multiplier`, or `custom` cost scaling alongside per-rank stat deltas without cloning Level 1/2/3 cards.
+- **Always-on graph diagnostics:** Catch circular recipes (Tarjan SCC, including self-loops), disconnected/unused/uncraftable orphans, and semantic advisories directly on the canvas.
+- **Live Player Crafting UI Preview:** Simulate enemy waves, gather drops, craft dependencies, verify unlock gates, and inspect your active build stats side by side with the graph.
+- **Lossless Godot 4 export & import:** Exports versioned, ID-keyed JSON with precomputed rank tables, optional `_editor` coordinates for round-tripping, and a drop-in `CraftingDatabase.gd` loader.
 
 ---
 
@@ -71,6 +123,11 @@ CraftGraph validates your graph on every edit so structural bugs never slip into
 ---
 
 ## Testing with the Player Crafting UI Preview
+
+<p align="center">
+  <img alt="CraftGraph — Live Player Crafting UI Preview" src="docs/images/craftgraph-preview.png" width="100%" />
+  <sub><em>Simulated run showing Bone Charm Lv.1/3, Cooldown Shield Lv.2/3, live stat diffs, and resource requirements.</em></sub>
+</p>
 
 Switch to **Split** (`2`) or **Preview** (`3`) mode to playtest your graph live against a simulated inventory:
 
@@ -161,5 +218,12 @@ src/
 ├── ui/           # Toolbar, DOM+SVG canvas, Inspector, Player Preview & native modals
 └── styles/       # Vanilla CSS tactile dark drafting-table design system
 tests/            # Vitest unit tests covering the core engine and HTTP server
+docs/images/      # README screenshots
 server.js         # Zero-dependency Node.js static server for dist/
 ```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
